@@ -10,7 +10,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.13",
     "@hono/zod-validator": "^0.7.6",
-    "better-sqlite3": "^9.4.3",
+    "better-sqlite3": "^12.10.0",
     "hono": "^4.12.18",
     "pino": "^10.1.0",
     "pino-http": "^11.0.0",
