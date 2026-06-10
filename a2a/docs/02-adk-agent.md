@@ -1,8 +1,8 @@
-# ADK Agent Patterns
+# Agent Tools Patterns
 
 ## TL;DR
 
-- **Agent**: Gemini 3.0 Flash with 8 shopping tools
+- **Agent**: Claude with 8 shopping tools
 - **Tools**: Access `ToolContext` for state, return dict with UCP keys
 - **Callbacks**: `after_tool_callback` captures results, `after_agent_callback` formats output
 
@@ -10,7 +10,7 @@
 
 ```python
 # agent.py:437
-root_agent = Agent(
+shopping agent = Agent(
     name="shopper_agent",
     model="gemini-3-flash-preview",
     description="Agent to help with shopping",
@@ -39,8 +39,8 @@ def tool_function(tool_context: ToolContext, param: str) -> dict:
     """Docstring visible to LLM for reasoning."""
 
     # 1. Get state
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
-    metadata = tool_context.state.get(ADK_UCP_METADATA_STATE)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
+    metadata = tool_context.state.get(AGENT_UCP_METADATA_STATE)
 
     # 2. Validate
     if not metadata:
@@ -53,7 +53,7 @@ def tool_function(tool_context: ToolContext, param: str) -> dict:
         return _create_error_response(str(e))
 
     # 4. Update state if needed
-    tool_context.state[ADK_USER_CHECKOUT_ID] = result.id
+    tool_context.state[AGENT_USER_CHECKOUT_ID] = result.id
 
     # 5. Return UCP-formatted response
     return {UCP_CHECKOUT_KEY: result.model_dump(mode="json")}
@@ -76,13 +76,13 @@ def tool_function(tool_context: ToolContext, param: str) -> dict:
 
 <div align="center">
   <img src="../assets/diagrams/02_01_tool_execution_flow.webp" alt="ADK Tool Execution Flow" width="800">
-  <p><em>Figure 1: Tool execution flow from user query through the ADK Agent (LLM + Tool Selection), Tool execution (ToolContext, State, Business Logic), to the data store (Products, Checkouts).</em></p>
+  <p><em>Figure 1: Tool execution flow from user query through the Agent Tools (LLM + Tool Selection), Tool execution (ToolContext, State, Business Logic), to the data store (Products, Checkouts).</em></p>
 </div>
 
 The flow illustrates how each tool invocation works:
 
 - **Input** — User's natural language query enters the system
-- **Agent** — Gemini 3.0 Flash reasons about the query and selects the appropriate tool
+- **Agent** — Claude reasons about the query and selects the appropriate tool
 - **Tool** — ToolContext provides state access, then business logic executes
 - **Store** — Products and Checkouts data are queried or modified
 
@@ -133,14 +133,14 @@ def after_tool_modifier(
     tool_response: dict,
 ) -> dict | None:
     """Stores UCP responses in state for output transformation."""
-    extensions = tool_context.state.get(ADK_EXTENSIONS_STATE_KEY, [])
+    extensions = tool_context.state.get(AGENT_EXTENSIONS_STATE_KEY, [])
     ucp_response_keys = [UCP_CHECKOUT_KEY, "a2a.product_results"]
 
     # Only capture if UCP extension is active
     if UcpExtension.URI in extensions and any(
         key in tool_response for key in ucp_response_keys
     ):
-        tool_context.state[ADK_LATEST_TOOL_RESULT] = tool_response
+        tool_context.state[AGENT_LATEST_TOOL_RESULT] = tool_response
 
     return None  # Don't modify the response
 ```
@@ -151,13 +151,13 @@ Transforms agent output to include structured data:
 
 ```python
 # agent.py:408
-from google.genai import types
+from claude_agent_sdk import tool, create_sdk_mcp_server
 
 def modify_output_after_agent(
     callback_context: CallbackContext,
 ) -> types.Content | None:
     """Adds UCP data parts to agent's response."""
-    latest_result = callback_context.state.get(ADK_LATEST_TOOL_RESULT)
+    latest_result = callback_context.state.get(AGENT_LATEST_TOOL_RESULT)
     if latest_result:
         # Create function response with UCP data
         return types.Content(
@@ -179,11 +179,11 @@ def modify_output_after_agent(
 
 ```python
 # constants.py
-ADK_USER_CHECKOUT_ID = "user:checkout_id"      # Checkout session ID
-ADK_PAYMENT_STATE = "__payment_data__"          # Payment instrument
-ADK_UCP_METADATA_STATE = "__ucp_metadata__"     # Capabilities
-ADK_EXTENSIONS_STATE_KEY = "__session_extensions__"
-ADK_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"
+AGENT_USER_CHECKOUT_ID = "user:checkout_id"      # Checkout session ID
+AGENT_PAYMENT_STATE = "__payment_data__"          # Payment instrument
+AGENT_UCP_METADATA_STATE = "__ucp_metadata__"     # Capabilities
+AGENT_EXTENSIONS_STATE_KEY = "__session_extensions__"
+AGENT_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"
 ```
 
 ### State Flow
@@ -195,11 +195,11 @@ ADK_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"
 
 ## ADK → A2A Bridge
 
-`ADKAgentExecutor` bridges the protocols:
+`ClaudeAgentExecutor` bridges the protocols:
 
 ```python
 # agent_executor.py
-class ADKAgentExecutor:
+class ClaudeAgentExecutor:
     async def execute(self, context, event_queue):
         # 1. Activate extensions
         self._activate_extensions(context)
@@ -300,13 +300,13 @@ ERROR HANDLING:
 
 | Model            | Best For                             | Tradeoff                             |
 | ---------------- | ------------------------------------ | ------------------------------------ |
-| Gemini 3.0 Flash | Tool-heavy agents (this sample)      | Fastest, 99% tool accuracy           |
-| Gemini 2.0 Pro   | Complex reasoning, ambiguous queries | Slower, better nuanced understanding |
+| Claude | Tool-heavy agents (this sample)      | Fastest, 99% tool accuracy           |
+| Claude Opus   | Complex reasoning, ambiguous queries | Slower, better nuanced understanding |
 
 To change the model, edit `agent.py:437`:
 
 ```python
-root_agent = Agent(
+shopping agent = Agent(
     model="gemini-2-flash",  # or other model ID
     ...
 )
@@ -351,7 +351,7 @@ def my_new_tool(tool_context: ToolContext, param: str) -> dict:
 2. **Add to agent**:
 
 ```python
-root_agent = Agent(
+shopping agent = Agent(
     ...
     tools=[...existing..., my_new_tool],
 )

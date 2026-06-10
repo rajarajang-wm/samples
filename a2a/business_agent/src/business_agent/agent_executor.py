@@ -14,8 +14,10 @@
 
 """UCP."""
 
+import asyncio
 import json
 import re
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
@@ -25,19 +27,38 @@ from a2a.utils import (
     new_agent_parts_message,
     new_agent_text_message,
 )
-from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
-from google.genai import types
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ResultMessage,
+    SystemMessage,
+    TextBlock,
+    create_sdk_mcp_server,
+    query as claude_query,
+    tool,
+)
+from claude_agent_sdk.types import (
+    PermissionResultAllow,
+    PermissionResultDeny,
+    ToolPermissionContext,
+)
 from ucp_sdk.models.schemas.shopping.types.payment_instrument import (
     PaymentInstrument,
 )
 from ucp_sdk.models.schemas.ucp import ResponseCheckout as UcpMetadata
+from .agent import (
+    AGENT_INSTRUCTION,
+    AGENT_MODEL,
+    SHOPPING_TOOLS,
+    ToolContext,
+    record_tool_result,
+)
 from .constants import (
     A2A_UCP_EXTENSION_URL,
-    ADK_EXTENSIONS_STATE_KEY,
-    ADK_LATEST_TOOL_RESULT,
-    ADK_PAYMENT_STATE,
-    ADK_UCP_METADATA_STATE,
+    AGENT_EXTENSIONS_STATE_KEY,
+    AGENT_LATEST_TOOL_RESULT,
+    AGENT_PAYMENT_STATE,
+    AGENT_UCP_METADATA_STATE,
     UCP_AGENT_HEADER,
     UCP_PAYMENT_DATA_KEY,
     UCP_RISK_SIGNALS_KEY,
@@ -98,26 +119,21 @@ class UcpRequestProcessor:
         return self.profile_resolver.get_ucp_metadata(client_profile_metadata)
 
 
-class ADKAgentExecutor(AgentExecutor):
-    """ADK agent executor implementation."""
+class ClaudeAgentExecutor(AgentExecutor):
+    """Claude Agent SDK executor implementation."""
 
-    def __init__(self, agent, extensions: list[AgentExtension]):
-        """Initialize a generic ADK agent executor.
+    def __init__(self, extensions: list[AgentExtension]):
+        """Initialize the Claude agent executor.
 
         Args:
-            agent: The ADK agent instance.
             extensions: List of agent extensions to be used.
 
         """
-        self.agent = agent
-        self.runner = Runner(
-            app_name=agent.name,
-            agent=agent,
-            session_service=InMemorySessionService(),
-        )
         self.extensions = extensions or []
         self.profile_resolver = ProfileResolver()
         self.ucp_processor = UcpRequestProcessor(self.profile_resolver)
+        self.session_states: dict[str, dict[str, Any]] = {}
+        self.claude_sessions: dict[str, str] = {}
 
     async def cancel(
         self,
@@ -132,33 +148,20 @@ class ADKAgentExecutor(AgentExecutor):
 
         """
         raise NotImplementedError(
-            "Cancellation is not implemented for ADKAgentExecutor."
+            "Cancellation is not implemented for ClaudeAgentExecutor."
         )
 
-    async def _get_or_create_session(self, context: RequestContext, user_id: str):
-        """Get an existing session or create a new one.
+    def _get_session_state(self, context: RequestContext) -> dict[str, Any]:
+        """Get the state for the current A2A context.
 
         Args:
             context: The request context.
-            user_id: The ID of the user.
 
         Returns:
-            The session object.
+            dict[str, Any]: Mutable state for this conversation.
 
         """
-        session = await self.runner.session_service.get_session(
-            app_name=self.agent.name,
-            user_id=user_id,
-            session_id=context.context_id,  # type: ignore
-        )
-        if session is None:
-            session = await self.runner.session_service.create_session(
-                app_name=self.agent.name,
-                user_id=user_id,
-                session_id=context.context_id,  # type: ignore
-            )
-
-        return session
+        return self.session_states.setdefault(str(context.context_id), {})
 
     async def execute(
         self,
@@ -180,12 +183,9 @@ class ADKAgentExecutor(AgentExecutor):
 
         query, payment_data = self._prepare_input(context)
 
-        user_id: str = context.context_id  # random guest id for the session
-
         try:
-            session = await self._get_or_create_session(context, user_id)
             result_parts = await self._run_agent_and_process_response(
-                user_id, session.id, query, context, ucp_metadata, payment_data
+                query, context, ucp_metadata, payment_data
             )
             await event_queue.enqueue_event(
                 new_agent_parts_message(result_parts, context.context_id, None)
@@ -261,27 +261,170 @@ class ADKAgentExecutor(AgentExecutor):
             dict: The initial state delta.
 
         """
-        return {
-            ADK_UCP_METADATA_STATE: ucp_metadata,
-            ADK_EXTENSIONS_STATE_KEY: context.requested_extensions,
-            ADK_PAYMENT_STATE: payment_data,
-            ADK_LATEST_TOOL_RESULT: None,
-        }
+        state = self._get_session_state(context)
+        state.update(
+            {
+                AGENT_UCP_METADATA_STATE: ucp_metadata,
+                AGENT_EXTENSIONS_STATE_KEY: context.requested_extensions,
+                AGENT_PAYMENT_STATE: payment_data,
+                AGENT_LATEST_TOOL_RESULT: None,
+            }
+        )
+        return state
+
+    def _build_tool_server(self, tool_context: ToolContext):
+        """Create an in-process MCP server for shopping tools."""
+
+        async def invoke_tool(
+            func: Callable,
+            args: dict[str, Any],
+        ) -> dict[str, Any]:
+            try:
+                response = func(tool_context, **args)
+                if asyncio.iscoroutine(response):
+                    response = await response
+                record_tool_result(tool_context, response)
+                return {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(response, default=str),
+                        }
+                    ]
+                }
+            except Exception as e:
+                return {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"Error running {func.__name__}: {str(e)}",
+                        }
+                    ],
+                    "is_error": True,
+                }
+
+        tool_definitions = []
+
+        @tool(
+            "search_shopping_catalog",
+            "Search the product catalog for products that match a query.",
+            {"query": str},
+        )
+        async def search_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[0], args)
+
+        tool_definitions.append(search_tool)
+
+        @tool(
+            "add_to_checkout",
+            "Add a product to the checkout session.",
+            {
+                "type": "object",
+                "properties": {
+                    "product_id": {"type": "string"},
+                    "quantity": {"type": "integer", "default": 1},
+                },
+                "required": ["product_id"],
+            },
+        )
+        async def add_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[1], args)
+
+        tool_definitions.append(add_tool)
+
+        @tool(
+            "remove_from_checkout",
+            "Remove a product from the checkout session.",
+            {"product_id": str},
+        )
+        async def remove_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[2], args)
+
+        tool_definitions.append(remove_tool)
+
+        @tool(
+            "update_checkout",
+            "Update the quantity of a product in the checkout session.",
+            {"product_id": str, "quantity": int},
+        )
+        async def update_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[3], args)
+
+        tool_definitions.append(update_tool)
+
+        @tool("get_checkout", "Retrieve the current checkout session.", {})
+        async def get_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[4], args)
+
+        tool_definitions.append(get_tool)
+
+        @tool(
+            "start_payment",
+            "Ask for required information to proceed with payment.",
+            {},
+        )
+        async def payment_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[5], args)
+
+        tool_definitions.append(payment_tool)
+
+        @tool(
+            "update_customer_details",
+            "Add delivery address and optional email to the checkout.",
+            {
+                "type": "object",
+                "properties": {
+                    "first_name": {"type": "string"},
+                    "last_name": {"type": "string"},
+                    "street_address": {"type": "string"},
+                    "address_locality": {"type": "string"},
+                    "address_region": {"type": "string"},
+                    "postal_code": {"type": "string"},
+                    "address_country": {"type": ["string", "null"], "default": "US"},
+                    "extended_address": {"type": ["string", "null"]},
+                    "email": {"type": ["string", "null"]},
+                },
+                "required": [
+                    "first_name",
+                    "last_name",
+                    "street_address",
+                    "address_locality",
+                    "address_region",
+                    "postal_code",
+                ],
+            },
+        )
+        async def customer_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[6], args)
+
+        tool_definitions.append(customer_tool)
+
+        @tool(
+            "complete_checkout",
+            "Complete checkout after payment data has been provided.",
+            {},
+        )
+        async def complete_tool(args: dict[str, Any]) -> dict[str, Any]:
+            return await invoke_tool(SHOPPING_TOOLS[7], args)
+
+        tool_definitions.append(complete_tool)
+
+        return create_sdk_mcp_server(
+            name="ucp_shopping",
+            version="1.0.0",
+            tools=tool_definitions,
+        )
 
     async def _run_agent_and_process_response(
         self,
-        user_id: str,
-        session_id: str,
         query: str,
         context: RequestContext,
         ucp_metadata: UcpMetadata,
         payment_data: dict | None,
     ) -> list[Part]:
-        """Run the ADK agent and processes the response.
+        """Run the Claude agent and process the response.
 
         Args:
-            user_id: The ID of the user.
-            session_id: The ID of the session.
             query: The user query.
             context: The request context.
             ucp_metadata: The UCP metadata.
@@ -291,58 +434,101 @@ class ADKAgentExecutor(AgentExecutor):
             list[Part]: The response parts.
 
         """
-        content = types.Content(role="user", parts=[types.Part.from_text(text=query)])
-
-        state_delta = self._build_initial_state_delta(
+        state = self._build_initial_state_delta(
             context, ucp_metadata, payment_data
         )
-        result_parts: list[Part] = []
+        tool_context = ToolContext(state)
+        tool_server = self._build_tool_server(tool_context)
+        allowed_tools = [
+            f"mcp__ucp_shopping__{tool_func.__name__}"
+            for tool_func in SHOPPING_TOOLS
+        ]
 
-        final_events: list = []
+        async def can_use_tool(
+            tool_name: str,
+            input_data: dict,
+            tool_context: ToolPermissionContext,
+        ) -> PermissionResultAllow | PermissionResultDeny:
+            if tool_name in allowed_tools:
+                return PermissionResultAllow()
+            return PermissionResultDeny(
+                message="Only UCP shopping MCP tools are available."
+            )
 
-        async for event in self.runner.run_async(
-            user_id=user_id,
-            session_id=session_id,
-            new_message=content,
-            state_delta=state_delta,
+        context_id = str(context.context_id)
+        options = ClaudeAgentOptions(
+            system_prompt=AGENT_INSTRUCTION,
+            model=AGENT_MODEL,
+            mcp_servers={"ucp_shopping": tool_server},
+            allowed_tools=allowed_tools,
+            can_use_tool=can_use_tool,
+            setting_sources=[],
+            resume=self.claude_sessions.get(context_id),
+            max_turns=12,
+        )
+
+        response_text = ""
+        async for message in claude_query(
+            prompt=self._build_prompt_stream(query),
+            options=options,
         ):
-            if event.is_final_response() or len(final_events) > 0:
-                final_events.append(event)
+            if isinstance(message, SystemMessage) and message.subtype == "init":
+                self.claude_sessions[context_id] = message.data["session_id"]
+            elif isinstance(message, AssistantMessage):
+                response_text += self._extract_text(message)
+            elif isinstance(message, ResultMessage):
+                response_text = self._process_result_message(
+                    message,
+                    response_text,
+                )
 
-        for final_event in final_events:
-            response_text = ""
-            for part in final_event.content.parts:  # type: ignore
-                result_part = self._process_event_part(part)
-                if isinstance(result_part, DataPart):
-                    result_parts.append(Part(root=result_part))
-                elif isinstance(result_part, TextPart):
-                    response_text += result_part.text
+        latest_result = state.get(AGENT_LATEST_TOOL_RESULT)
+        if latest_result:
+            return [Part(root=DataPart(data=latest_result))]
+        if response_text:
+            return [Part(root=TextPart(text=response_text))]
+        return [Part(root=TextPart(text="I could not complete the request."))]
 
-            if response_text and not any(
-                isinstance(p.root, DataPart) for p in result_parts
-            ):
-                result_parts.append(Part(root=TextPart(text=response_text)))
+    def _extract_text(self, message: AssistantMessage) -> str:
+        """Extract text blocks from a Claude assistant message."""
+        return "".join(
+            block.text
+            for block in message.content
+            if isinstance(block, TextBlock) and block.text
+        )
 
-        return result_parts
+    def _process_result_message(
+        self,
+        message: ResultMessage,
+        response_text: str,
+    ) -> str:
+        """Return final text or raise a clear error for Claude result messages."""
+        if message.is_error:
+            raise RuntimeError(self._format_result_error(message))
 
-    def _process_event_part(self, part) -> TextPart | DataPart | None:
-        """Process a part from a runner event and return a result part.
+        return message.result or response_text
 
-        Args:
-            part: The part to process.
+    def _format_result_error(self, message: ResultMessage) -> str:
+        """Format safe diagnostics from a Claude error result."""
+        details = [
+            f"subtype={message.subtype}",
+            f"stop_reason={message.stop_reason or 'unknown'}",
+        ]
 
-        Returns:
-            TextPart | DataPart | None: The result part, or None.
+        if message.api_error_status is not None:
+            details.append(f"api_error_status={message.api_error_status}")
+        if message.errors:
+            details.append(f"errors={'; '.join(message.errors)}")
+        if message.result and message.result != message.subtype:
+            details.append(f"result={message.result}")
 
-        """
-        if part.function_response and part.function_response.response:
-            result = part.function_response.response.get("result")
-            if isinstance(result, dict):
-                return DataPart(data=result)
-            if isinstance(result, str):
-                return TextPart(text=result)
+        return "Claude Code returned an error result: " + ", ".join(details)
 
-        if hasattr(part, "text") and part.text:
-            return TextPart(text=part.text)
-
-        return None
+    async def _build_prompt_stream(self, prompt: str) -> AsyncIterator[dict[str, Any]]:
+        """Yield the user prompt in Claude Agent SDK streaming input format."""
+        yield {
+            "type": "user",
+            "message": {"role": "user", "content": prompt},
+            "parent_tool_use_id": None,
+            "session_id": "default",
+        }

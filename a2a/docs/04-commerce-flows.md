@@ -99,7 +99,7 @@ Without this intermediate state, you'd risk creating orders with missing shippin
 
 <div align="center">
   <img src="../assets/diagrams/04_02_payment_flow.webp" alt="Payment Flow Sequence Diagram" width="800">
-  <p><em>Figure 2: End-to-end payment flow showing 3 phases — Payment Method Selection (UI ↔ CredentialProviderProxy), Get Payment Token, and Complete Checkout (UI → A2A Server → ADK Agent → MockPaymentProcessor). The agent calls place_order() after payment validation.</em></p>
+  <p><em>Figure 2: End-to-end payment flow showing 3 phases — Payment Method Selection (UI ↔ CredentialProviderProxy), Get Payment Token, and Complete Checkout (UI → A2A Server → Agent Tools → MockPaymentProcessor). The agent calls place_order() after payment validation.</em></p>
 </div>
 
 ### Payment Components

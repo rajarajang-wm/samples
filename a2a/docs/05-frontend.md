@@ -20,7 +20,7 @@ In production, you'd replace this with your actual payment SDK (Stripe, Adyen, e
 
 <div align="center">
   <img src="../assets/diagrams/05_01_request_response_cycle.webp" alt="Frontend Request/Response Cycle" width="800">
-  <p><em>Figure 1: Request/response cycle — React App sends POST /api with UCP-Agent header, Vite Proxy rewrites path and forwards to A2A Server at :10999, ADK Agent returns response with parts[] containing text and structured data (checkout, products).</em></p>
+  <p><em>Figure 1: Request/response cycle — React App sends POST /api with UCP-Agent header, Vite Proxy rewrites path and forwards to A2A Server at :10999, Agent Tools returns response with parts[] containing text and structured data (checkout, products).</em></p>
 </div>
 
 ## Component Hierarchy

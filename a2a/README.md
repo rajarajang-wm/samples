@@ -20,7 +20,7 @@ This sample demonstrates how to build an AI-powered shopping assistant using **[
 
 UCP provides standardized data types for the entire commerce transaction lifecycle: product discovery, checkout sessions, fulfillment options, payment processing, and order confirmation. By implementing UCP, your commerce agent can communicate with any UCP-compatible client or platform using a common vocabulary.
 
-The sample uses **[Google ADK](https://google.github.io/adk-docs/)** (Agent Development Kit) to build the AI agent and **[A2A Protocol](https://google.github.io/A2A/)** (Agent-to-Agent) for agent discovery and communication.
+The sample uses **[Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk)** to build the AI agent and **[A2A Protocol](https://google.github.io/A2A/)** (Agent-to-Agent) for agent discovery and communication.
 
 <table>
 <tr><td colspan="2" align="center"><b>Key Features</b></td></tr>
@@ -28,7 +28,7 @@ The sample uses **[Google ADK](https://google.github.io/adk-docs/)** (Agent Deve
 <tr><td>📦</td><td><b>UCP Fulfillment Capability:</b> Implements <code>dev.ucp.shopping.fulfillment</code> for shipping address collection, delivery options, and fulfillment method selection.</td></tr>
 <tr><td>💳</td><td><b>UCP Payment Handling:</b> Supports <code>PaymentInstrument</code> types with configurable payment handlers and merchant business configuration via UCP profile.</td></tr>
 <tr><td>🤝</td><td><b>Capability Negotiation:</b> Client and merchant exchange UCP profiles at <code>/.well-known/ucp</code> to agree on supported features before transactions begin.</td></tr>
-<tr><td>🤖</td><td><b>Google ADK Agent:</b> Gemini 3.0 Flash model with 8 shopping tools (search, checkout, payment) demonstrating how to build UCP-aware agents.</td></tr>
+<tr><td>🤖</td><td><b>Claude Agent SDK Agent:</b> Claude model with 8 shopping tools (search, checkout, payment) demonstrating how to build UCP-aware agents.</td></tr>
 <tr><td>🔗</td><td><b>A2A Protocol:</b> Agent discovery via <code>/.well-known/agent-card.json</code> and JSON-RPC 2.0 communication - showing UCP as an A2A extension.</td></tr>
 <tr><td>💻</td><td><b>React Chat Client:</b> TypeScript UI that renders UCP data types (Checkout, LineItem, PaymentResponse, OrderConfirmation) with proper capability handling.</td></tr>
 </table>
@@ -70,7 +70,7 @@ Before you begin, ensure you have:
 
 - [ ] Python 3.13+ with [UV](https://docs.astral.sh/uv/)
 - [ ] Node.js 18+
-- [ ] [Gemini API Key](https://aistudio.google.com/apikey)
+- [ ] [Anthropic API Key](https://console.anthropic.com/)
 
 ### 1. Start the Cymbal Retail Agent
 
@@ -80,7 +80,7 @@ uv sync
 cp env.example .env
 ```
 
-Edit `.env` and add your `GOOGLE_API_KEY`, then start the agent:
+Edit `.env` and add your `ANTHROPIC_API_KEY`, then start the agent:
 
 ```bash
 uv run business_agent
@@ -191,14 +191,14 @@ This sample uses the following UCP capabilities:
 
 | Technology                                           | Purpose           | Used For                                                            |
 | ---------------------------------------------------- | ----------------- | ------------------------------------------------------------------- |
-| **[Google ADK](https://google.github.io/adk-docs/)** | Agent Framework   | AI agent with tools, Gemini LLM integration, session management     |
+| **[Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk)** | Agent Framework   | AI agent with custom MCP tools, Claude integration, session management |
 | **[A2A Protocol](https://a2a-protocol.org/latest/)** | Communication     | Agent discovery via Agent Card, JSON-RPC messaging, task management |
 | **[UCP](https://ucp.dev)**                           | Commerce Standard | Standardized product, checkout, payment, and order data types       |
 
 ## Related Resources
 
 - [UCP Specification](https://ucp.dev/2026-01-23/specification/overview/)
-- [Google ADK Documentation](https://google.github.io/adk-docs/)
+- [Claude Agent SDK Documentation](https://code.claude.com/docs/en/agent-sdk)
 - [A2A Protocol Specification](https://a2a-protocol.org/latest/specification/)
 - [UCP Python SDK](https://github.com/Universal-Commerce-Protocol/python-sdk)
 

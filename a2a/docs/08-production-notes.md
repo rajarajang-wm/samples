@@ -152,7 +152,7 @@ def add_to_checkout(
 
 - [ ] Add request authentication (JWT/API key)
 - [ ] Validate profile URLs against whitelist
-- [ ] Move `GOOGLE_API_KEY` to Secret Manager
+- [ ] Move `ANTHROPIC_API_KEY` to Secret Manager
 - [ ] Add rate limiting per user
 
 **Observability:**
@@ -165,7 +165,7 @@ def add_to_checkout(
 
 - [ ] Add checkout-level locking
 - [ ] Implement idempotency for state-changing operations
-- [ ] Add circuit breaker for Gemini API calls
+- [ ] Add circuit breaker for Claude API calls
 
 ---
 
@@ -187,9 +187,9 @@ Each `runner.run_async()` call blocks until the LLM responds (2-5 seconds typica
 
 **Consider**: Async runner with connection pooling.
 
-### Gemini API Rate Limits
+### Claude API Rate Limits
 
-The Gemini API has rate limits. Add a circuit breaker to fail fast when limits are hit.
+The Claude API has rate limits. Add a circuit breaker to fail fast when limits are hit.
 
 ---
 
@@ -256,7 +256,7 @@ Externalize these hardcoded values:
 | `AGENT_HOST`     | `localhost` | Bind address                 |
 | `AGENT_PORT`     | `10999`     | Listen port                  |
 | `LOG_LEVEL`      | `INFO`      | Logging verbosity            |
-| `GOOGLE_API_KEY` | `.env` file | Gemini API access            |
+| `ANTHROPIC_API_KEY` | `.env` file | Claude API access            |
 | `SESSION_TTL`    | Unlimited   | Session expiration (seconds) |
 | `REDIS_URL`      | N/A         | Distributed session storage  |
 

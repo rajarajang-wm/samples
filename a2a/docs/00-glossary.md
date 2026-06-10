@@ -89,7 +89,7 @@ The checkout follows a 3-state lifecycle:
 
 <div align="center">
   <img src="../assets/diagrams/00_02_architecture_layers.webp" alt="Architecture Layers" width="800">
-  <p><em>Figure 2: Vertical stack from Chat Client through A2A Server, Agent Executor, ADK Agent, to RetailStore</em></p>
+  <p><em>Figure 2: Vertical stack from Chat Client through A2A Server, Agent Executor, Agent Tools, to RetailStore</em></p>
 </div>
 
 ---
@@ -101,7 +101,7 @@ The checkout follows a 3-state lifecycle:
 | A2A     | Agent-to-Agent              | Protocol for agent communication |
 | UCP     | Universal Commerce Protocol | Commerce data standard           |
 | ADK     | Agent Development Kit       | Google's agent framework         |
-| LLM     | Large Language Model        | Gemini 3.0 Flash in this sample  |
+| LLM     | Large Language Model        | Claude in this sample  |
 | SDK     | Software Development Kit    | UCP Python SDK                   |
 
 ---
@@ -144,7 +144,7 @@ Official documentation for the core technologies used in this sample.
 
 | Technology                       | Documentation                                                          |
 | -------------------------------- | ---------------------------------------------------------------------- |
-| **Gemini API**                   | [ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs) |
+| **Claude API**                   | [ai.google.dev/gemini-api/docs](https://ai.google.dev/gemini-api/docs) |
 | **MCP (Model Context Protocol)** | [modelcontextprotocol.io](https://modelcontextprotocol.io/)            |
 | **JSON-RPC 2.0**                 | [jsonrpc.org/specification](https://www.jsonrpc.org/specification)     |
 
@@ -153,6 +153,6 @@ Official documentation for the core technologies used in this sample.
 ## Related Documentation
 
 - [Architecture Overview](01-architecture.md) - System components
-- [ADK Agent Guide](02-adk-agent.md) - Tool and callback patterns
+- [Agent Tools Guide](02-adk-agent.md) - Tool and callback patterns
 - [UCP Integration](03-ucp-integration.md) - Capability negotiation
 - [Commerce Flows](04-commerce-flows.md) - Checkout state machine

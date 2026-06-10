@@ -1,6 +1,6 @@
 ---
 name: cymbal-retail-agent
-description: AI-powered shopping agent built with Google ADK, demonstrating UCP commerce integration via A2A protocol. Use this context when working on the Cymbal Retail Agent codebase.
+description: AI-powered shopping agent built with Claude Agent SDK, demonstrating UCP commerce integration via A2A protocol. Use this context when working on the Cymbal Retail Agent codebase.
 triggers:
   - working on a2a sample
   - modifying agent tools
@@ -17,14 +17,14 @@ globs:
 
 > **Purpose**: This file provides context for AI coding assistants (Claude Code, Gemini CLI, Cursor, Codex, etc.) to understand and extend the Cymbal Retail Agent codebase.
 
-AI-powered shopping agent built with Google ADK, demonstrating UCP commerce integration via A2A protocol.
+AI-powered shopping agent built with Claude Agent SDK, demonstrating UCP commerce integration via A2A protocol.
 
 ## Tech Stack
 
 | Layer             | Technology                                                               |
 | ----------------- | ------------------------------------------------------------------------ |
-| Agent Framework   | [Google ADK](https://google.github.io/adk-docs/) (Agent Development Kit) |
-| LLM               | Gemini 3.0 Flash                                                         |
+| Agent Framework   | [Claude Agent SDK](https://google.github.io/adk-docs/) (Agent Development Kit) |
+| LLM               | Claude                                                         |
 | Commerce Protocol | [UCP](https://ucp.dev/) (Universal Commerce Protocol)                    |
 | Agent Protocol    | [A2A](https://a2a-protocol.org/) (Agent-to-Agent) JSON-RPC 2.0           |
 | Backend           | Python 3.13, Uvicorn, Starlette, Pydantic                                |
@@ -35,7 +35,7 @@ AI-powered shopping agent built with Google ADK, demonstrating UCP commerce inte
 ```
 a2a/
 ├── business_agent/src/business_agent/
-│   ├── agent.py              # ADK agent with 8 shopping tools
+│   ├── agent.py              # agent with 8 shopping tools
 │   ├── agent_executor.py     # A2A ↔ ADK bridge
 │   ├── store.py              # Mock retail store (replace for production)
 │   ├── main.py               # Uvicorn server entry point
@@ -74,11 +74,11 @@ a2a/
 # - __xxx__   System/internal data (managed by framework)
 # - temp:     Temporary data (cleared after use)
 
-ADK_USER_CHECKOUT_ID = "user:checkout_id"           # Current checkout session ID
-ADK_PAYMENT_STATE = "__payment_data__"               # PaymentInstrument from client
-ADK_UCP_METADATA_STATE = "__ucp_metadata__"          # Negotiated UCP capabilities
-ADK_EXTENSIONS_STATE_KEY = "__session_extensions__"  # Active A2A extensions
-ADK_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"   # Last tool result for output
+AGENT_USER_CHECKOUT_ID = "user:checkout_id"           # Current checkout session ID
+AGENT_PAYMENT_STATE = "__payment_data__"               # PaymentInstrument from client
+AGENT_UCP_METADATA_STATE = "__ucp_metadata__"          # Negotiated UCP capabilities
+AGENT_EXTENSIONS_STATE_KEY = "__session_extensions__"  # Active A2A extensions
+AGENT_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"   # Last tool result for output
 
 # Response data keys (used in tool returns)
 UCP_CHECKOUT_KEY = "a2a.ucp.checkout"                # Checkout data in response
@@ -135,8 +135,8 @@ dev.ucp.shopping.buyer_consent # Consent management (extends checkout)
 def my_tool(tool_context: ToolContext, param: str) -> dict:
     """Tool docstring (visible to LLM for reasoning)."""
     # 1. Access state
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
-    metadata = tool_context.state.get(ADK_UCP_METADATA_STATE)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
+    metadata = tool_context.state.get(AGENT_UCP_METADATA_STATE)
 
     # 2. Validate
     if not metadata:
@@ -146,13 +146,13 @@ def my_tool(tool_context: ToolContext, param: str) -> dict:
     result = store.some_method(...)
 
     # 4. Update state if needed
-    tool_context.state[ADK_USER_CHECKOUT_ID] = result.id
+    tool_context.state[AGENT_USER_CHECKOUT_ID] = result.id
 
     # 5. Return UCP-formatted response
     return {UCP_CHECKOUT_KEY: result.model_dump(mode="json")}
 
-# Add to root_agent tools list
-root_agent = Agent(..., tools=[..., my_tool])
+# Add to shopping agent tools list
+shopping agent = Agent(..., tools=[..., my_tool])
 ```
 
 ### Add a Product
@@ -188,7 +188,7 @@ Key methods in `store.py`:
 | ------------------- | --------------------------------------------------------- |
 | Add/modify tools    | `agent.py`                                                |
 | Checkout logic      | `store.py`                                                |
-| A2A/ADK bridging    | `agent_executor.py`                                       |
+| A2A/Claude SDK bridging    | `agent_executor.py`                                       |
 | UCP profiles        | `data/ucp.json`, `chat-client/profile/agent_profile.json` |
 | Products            | `data/products.json`                                      |
 | Frontend components | `chat-client/components/`                                 |
@@ -238,7 +238,7 @@ return {"message": "Error description", "status": "error"}
 | ----------------------------------------------- | ---------------------------------------- |
 | [Glossary](docs/00-glossary.md)                 | Key terms, acronyms, external resources  |
 | [Architecture](docs/01-architecture.md)         | System components, data flow, mock store |
-| [ADK Agent](docs/02-adk-agent.md)               | Tools, callbacks, prompt engineering     |
+| [Agent Tools](docs/02-adk-agent.md)               | Tools, callbacks, prompt engineering     |
 | [UCP Integration](docs/03-ucp-integration.md)   | Capabilities, profiles, negotiation      |
 | [Commerce Flows](docs/04-commerce-flows.md)     | Checkout lifecycle, payment flow         |
 | [Frontend](docs/05-frontend.md)                 | React components, A2A client             |
@@ -253,13 +253,13 @@ return {"message": "Error description", "status": "error"}
 | **ADK Docs**          | https://google.github.io/adk-docs/                 |
 | **A2A Protocol**      | https://a2a-protocol.org/latest/                   |
 | **UCP Specification** | https://ucp.dev/2026-01-23/specification/overview/ |
-| **Gemini API**        | https://ai.google.dev/gemini-api/docs              |
+| **Claude API**        | https://ai.google.dev/gemini-api/docs              |
 
 ## Dependencies
 
 **Backend** (pyproject.toml):
 
-- `google-adk[a2a]>=1.22.0`
+- `claude-agent-sdk>=0.1.60`
 - `ucp-sdk==0.1.0`
 - `pydantic>=2.12.3`
 

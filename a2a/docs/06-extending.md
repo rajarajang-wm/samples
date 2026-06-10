@@ -128,8 +128,8 @@ def my_new_tool(tool_context: ToolContext, param: str) -> dict:
         Description of what the tool returns
     """
     # 1. Get state
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
-    metadata = tool_context.state.get(ADK_UCP_METADATA_STATE)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
+    metadata = tool_context.state.get(AGENT_UCP_METADATA_STATE)
 
     # 2. Validate
     if not checkout_id:
@@ -154,7 +154,7 @@ def apply_discount(tool_context: ToolContext, promo_code: str) -> dict:
     Args:
         promo_code: The promotional code to apply (e.g., "SAVE10")
     """
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
     if not checkout_id:
         return _create_error_response("No active checkout")
 
@@ -165,7 +165,7 @@ def apply_discount(tool_context: ToolContext, promo_code: str) -> dict:
         return _create_error_response(str(e))
 
 # Add to agent tools list
-root_agent = Agent(..., tools=[...existing..., apply_discount])
+shopping agent = Agent(..., tools=[...existing..., apply_discount])
 ```
 
 ### Example: Order Tracking Tool
@@ -204,7 +204,7 @@ def get_recommendations(
     Args:
         rec_type: Type of recommendations - "popular", "similar", "cart_based"
     """
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
 
     if rec_type == "cart_based" and checkout_id:
         checkout = store.get_checkout(checkout_id)
@@ -287,7 +287,7 @@ def get_checkout_type(ucp_metadata: UcpMetadata) -> type[Checkout]:
 ```python
 def apply_loyalty_points(tool_context: ToolContext, points: int) -> dict:
     """Apply loyalty points to reduce checkout total."""
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
     checkout = store.apply_loyalty_points(checkout_id, points)
     return {UCP_CHECKOUT_KEY: checkout.model_dump(mode="json")}
 ```
@@ -507,7 +507,7 @@ See [Architecture: Mock Store](./01-architecture.md#mock-store-architecture) for
 
 Quick summary:
 
-| Keep (UCP/ADK patterns) | Replace (Mock specifics) |
+| Keep (UCP/Claude SDK patterns) | Replace (Mock specifics) |
 | ----------------------- | ------------------------ |
 | Tool signatures         | Data storage             |
 | State management        | Product catalog          |

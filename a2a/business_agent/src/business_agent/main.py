@@ -33,8 +33,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 import uvicorn
 
-from .agent import root_agent as business_agent
-from .agent_executor import ADKAgentExecutor
+from .agent_executor import ClaudeAgentExecutor
 
 load_dotenv()
 
@@ -78,8 +77,8 @@ async def run(host, port):
         port: The port to listen on.
 
     """
-    if not os.getenv("GOOGLE_API_KEY"):
-        logger.error("GOOGLE_API_KEY must be set")
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        logger.error("ANTHROPIC_API_KEY must be set")
         exit(1)
 
     base_path = Path(__file__).parent
@@ -91,8 +90,7 @@ async def run(host, port):
     task_store = InMemoryTaskStore()
 
     request_handler = DefaultRequestHandler(
-        agent_executor=ADKAgentExecutor(
-            agent=business_agent,
+        agent_executor=ClaudeAgentExecutor(
             extensions=agent_card.capabilities.extensions or [],
         ),
         task_store=task_store,

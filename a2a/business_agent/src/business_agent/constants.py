@@ -14,11 +14,11 @@
 
 """UCP."""
 
-ADK_USER_CHECKOUT_ID = "user:checkout_id"
-ADK_PAYMENT_STATE = "__payment_data__"
-ADK_UCP_METADATA_STATE = "__ucp_metadata__"
-ADK_EXTENSIONS_STATE_KEY = "__session_extensions__"
-ADK_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"
+AGENT_USER_CHECKOUT_ID = "user:checkout_id"
+AGENT_PAYMENT_STATE = "__payment_data__"
+AGENT_UCP_METADATA_STATE = "__ucp_metadata__"
+AGENT_EXTENSIONS_STATE_KEY = "__session_extensions__"
+AGENT_LATEST_TOOL_RESULT = "temp:LATEST_TOOL_RESULT"
 
 A2A_UCP_EXTENSION_URL = "https://ucp.dev/2026-01-23/specification/overview?v=2026-01-23"
 

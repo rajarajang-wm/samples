@@ -20,7 +20,7 @@
 ```bash
 cd a2a/business_agent
 uv sync
-cp env.example .env          # Add GOOGLE_API_KEY
+cp env.example .env          # Add ANTHROPIC_API_KEY
 uv run business_agent        # Starts on :10999
 ```
 
@@ -102,8 +102,8 @@ logging.basicConfig(level=logging.DEBUG)
 def my_tool(tool_context: ToolContext, param: str) -> dict:
     print("=== DEBUG ===")
     print("State keys:", list(tool_context.state.keys()))
-    print("Checkout ID:", tool_context.state.get(ADK_USER_CHECKOUT_ID))
-    print("UCP Metadata:", tool_context.state.get(ADK_UCP_METADATA_STATE))
+    print("Checkout ID:", tool_context.state.get(AGENT_USER_CHECKOUT_ID))
+    print("UCP Metadata:", tool_context.state.get(AGENT_UCP_METADATA_STATE))
     # ... rest of tool
 ```
 
@@ -140,7 +140,7 @@ curl -X POST http://localhost:10999/ \
 
 | Issue                  | Likely Cause                  | Fix                                                               |
 | ---------------------- | ----------------------------- | ----------------------------------------------------------------- |
-| Server won't start     | Missing `GOOGLE_API_KEY`      | Add key to `.env` file                                            |
+| Server won't start     | Missing `ANTHROPIC_API_KEY`   | Add key to `.env` file                                            |
 | "Profile fetch failed" | Frontend not running          | Start chat-client on :3000                                        |
 | "Version unsupported"  | Profile version mismatch      | Align `version` in both `ucp.json` and `agent_profile.json`       |
 | "Checkout not found"   | Session expired or no items   | Call `add_to_checkout` first                                      |
@@ -155,7 +155,7 @@ curl -X POST http://localhost:10999/ \
 | Error Message                      | Cause                                   | Solution                                         |
 | ---------------------------------- | --------------------------------------- | ------------------------------------------------ |
 | `Address already in use :10999`    | Agent already running or port in use    | `kill $(lsof -t -i:10999)` or use different port |
-| `GOOGLE_API_KEY not found`         | Missing or empty .env file              | Create `.env` from `env.example`, add your key   |
+| `ANTHROPIC_API_KEY not found`      | Missing or empty .env file              | Create `.env` from `env.example`, add your key   |
 | `No module named 'business_agent'` | Not in virtualenv or deps not installed | Run `uv sync` in `business_agent/` directory     |
 | `npm ERR! ENOENT package.json`     | Wrong directory                         | `cd chat-client` before running `npm install`    |
 | `Connection refused :10999`        | Backend not running                     | Start backend first with `uv run business_agent` |
@@ -255,7 +255,7 @@ def my_tool(tool_context: ToolContext, query: str) -> dict:
 
 | Variable         | Required | Purpose                   |
 | ---------------- | -------- | ------------------------- |
-| `GOOGLE_API_KEY` | Yes      | Gemini API access for LLM |
+| `ANTHROPIC_API_KEY` | Yes      | Claude API access for LLM |
 
 ### Key Files for Debugging
 

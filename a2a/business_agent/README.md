@@ -22,12 +22,12 @@ Example agent implementing A2A Extension for UCP
 
 1. Python 3.13
 2. UV
-3. Gemini API Key (The agent uses Gemini model to generate responses)
+3. Anthropic API key (the agent uses Claude Agent SDK to generate responses)
 
 ## Quick Start
 
 1. Run `uv sync`
-2. Copy env.example to .env and update it with relevant Gemini API key.
+2. Copy env.example to .env and update it with a valid Anthropic API key.
 3. Run `uv run business_agent`
 4. This starts the Cymbal Retail Agent on port 10999. You can verify by accessing
    the agent card at http://localhost:10999/.well-known/agent-card.json

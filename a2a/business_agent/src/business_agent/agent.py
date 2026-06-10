@@ -18,20 +18,15 @@ import logging
 from typing import Any
 from a2a.types import TaskState
 from a2a.utils import get_message_text
-from google.adk.agents import Agent
-from google.adk.agents.callback_context import CallbackContext
-from google.adk.tools.base_tool import BaseTool
-from google.adk.tools.tool_context import ToolContext
-from google.genai import types
 from ucp_sdk.models.schemas.shopping.types.buyer import Buyer
 from ucp_sdk.models.schemas.shopping.types.postal_address import PostalAddress
 from .a2a_extensions import UcpExtension
 from .constants import (
-    ADK_EXTENSIONS_STATE_KEY,
-    ADK_LATEST_TOOL_RESULT,
-    ADK_PAYMENT_STATE,
-    ADK_UCP_METADATA_STATE,
-    ADK_USER_CHECKOUT_ID,
+    AGENT_EXTENSIONS_STATE_KEY,
+    AGENT_LATEST_TOOL_RESULT,
+    AGENT_PAYMENT_STATE,
+    AGENT_UCP_METADATA_STATE,
+    AGENT_USER_CHECKOUT_ID,
     UCP_CHECKOUT_KEY,
     UCP_PAYMENT_DATA_KEY,
     UCP_RISK_SIGNALS_KEY,
@@ -42,6 +37,21 @@ from .store import RetailStore
 
 store = RetailStore()
 mpp = MockPaymentProcessor()
+
+
+class ToolActions:
+    """Compatibility surface for agent tool behavior flags."""
+
+    def __init__(self):
+        self.skip_summarization = False
+
+
+class ToolContext:
+    """Minimal tool context used by Claude Agent SDK tool wrappers."""
+
+    def __init__(self, state: dict[str, Any]):
+        self.state = state
+        self.actions = ToolActions()
 
 
 def _create_error_response(message: str) -> dict:
@@ -84,8 +94,8 @@ def add_to_checkout(
         dict: Returns the response from the tool with success or error status.
 
     """
-    checkout_id = tool_context.state.get(ADK_USER_CHECKOUT_ID)
-    ucp_metadata = tool_context.state.get(ADK_UCP_METADATA_STATE)
+    checkout_id = tool_context.state.get(AGENT_USER_CHECKOUT_ID)
+    ucp_metadata = tool_context.state.get(AGENT_UCP_METADATA_STATE)
 
     if not ucp_metadata:
         return _create_error_response("There was an error creating UCP metadata")
@@ -95,7 +105,7 @@ def add_to_checkout(
             ucp_metadata, product_id, quantity, checkout_id
         )
         if not checkout_id:
-            tool_context.state[ADK_USER_CHECKOUT_ID] = checkout.id
+            tool_context.state[AGENT_USER_CHECKOUT_ID] = checkout.id
 
         return {
             UCP_CHECKOUT_KEY: checkout.model_dump(mode="json"),
@@ -281,7 +291,7 @@ async def complete_checkout(tool_context: ToolContext) -> dict:
     if checkout is None:
         return _create_error_response("Checkout not found for the current session.")
 
-    payment_data: dict[str, Any] = tool_context.state.get(ADK_PAYMENT_STATE)
+    payment_data: dict[str, Any] = tool_context.state.get(AGENT_PAYMENT_STATE)
 
     if payment_data is None:
         return {
@@ -308,7 +318,7 @@ async def complete_checkout(tool_context: ToolContext) -> dict:
 
             response = store.place_order(checkout_id)
             # clear completed checkout from state
-            tool_context.state[ADK_USER_CHECKOUT_ID] = None
+            tool_context.state[AGENT_USER_CHECKOUT_ID] = None
             return {
                 UCP_CHECKOUT_KEY: response.model_dump(mode="json"),
                 "status": "success",
@@ -360,95 +370,50 @@ def _get_current_checkout_id(tool_context: ToolContext) -> str | None:
         str | None: The checkout ID if present, else None.
 
     """
-    return tool_context.state.get(ADK_USER_CHECKOUT_ID)
+    return tool_context.state.get(AGENT_USER_CHECKOUT_ID)
 
 
-def after_tool_modifier(
-    tool: BaseTool,
-    args: dict[str, Any],
-    tool_context: ToolContext,
-    tool_response: dict,
-) -> dict | None:
-    """Modify the tool response before returning to the agent.
+def record_tool_result(tool_context: ToolContext, tool_response: dict) -> None:
+    """Record structured tool responses for A2A output.
 
     Args:
-        tool: The tool that was executed.
-        args: The arguments passed to the tool.
         tool_context: The tool context for the current request.
         tool_response: The response returned by the tool.
 
-    Returns:
-        dict | None: The modified tool response, or None.
-
     """
-    extensions = tool_context.state.get(ADK_EXTENSIONS_STATE_KEY, [])
+    extensions = tool_context.state.get(AGENT_EXTENSIONS_STATE_KEY, [])
     # add typed data responses to the state
     ucp_response_keys = [UCP_CHECKOUT_KEY, "a2a.product_results"]
     if UcpExtension.URI in extensions and any(
         key in tool_response for key in ucp_response_keys
     ):
-        tool_context.state[ADK_LATEST_TOOL_RESULT] = tool_response
-
-    return None
+        tool_context.state[AGENT_LATEST_TOOL_RESULT] = tool_response
 
 
-def modify_output_after_agent(
-    callback_context: CallbackContext,
-) -> types.Content | None:
-    """Modify the agent's output before returning to the user.
-
-    Args:
-        callback_context: The callback context for the agent run.
-
-    Returns:
-        types.Content | None: The modified agent output, or None.
-
-    """
-    # add the UCP tool responses as agent output
-    latest_result = callback_context.state.get(ADK_LATEST_TOOL_RESULT)
-    if latest_result:
-        return types.Content(
-            parts=[
-                types.Part(
-                    function_response=types.FunctionResponse(
-                        response={"result": latest_result}
-                    )
-                )
-            ],
-            role="model",
-        )
-
-    return None
-
-
-root_agent = Agent(
-    name="shopper_agent",
-    model="gemini-3-flash-preview",
-    description="Agent to help with shopping",
-    instruction=(
-        "You are a helpful agent who can help user with shopping actions such"
-        " as searching the catalog, add to checkout session, complete checkout"
-        " and handle order placed event.Given the user ask, plan ahead and"
-        " invoke the tools available to complete the user's ask. Always make"
-        " sure you have completed all aspects of the user's ask. If the user"
-        " says add to my list or remove from the list, add or remove from the"
-        " cart, add the product or remove the product from the checkout"
-        " session. If the user asks to add any items to the checkout session,"
-        " search for the products and then add the matching products to"
-        " checkout session.If the user asks to replace products,"
-        " use remove_from_checkout and add_to_checkout tools to replace the"
-        " products to match the user request"
-    ),
-    tools=[
-        search_shopping_catalog,
-        add_to_checkout,
-        remove_from_checkout,
-        update_checkout,
-        get_checkout,
-        start_payment,
-        update_customer_details,
-        complete_checkout,
-    ],
-    after_tool_callback=after_tool_modifier,
-    after_agent_callback=modify_output_after_agent,
+AGENT_NAME = "shopper_agent"
+AGENT_MODEL = "claude-haiku-4-5-20251001"
+AGENT_INSTRUCTION = (
+    "You are a helpful agent who can help user with shopping actions such"
+    " as searching the catalog, add to checkout session, complete checkout"
+    " and handle order placed event. Given the user ask, plan ahead and"
+    " invoke the tools available to complete the user's ask. Always make"
+    " sure you have completed all aspects of the user's ask. If the user"
+    " says add to my list or remove from the list, add or remove from the"
+    " cart, add the product or remove the product from the checkout"
+    " session. If the user asks to add any items to the checkout session,"
+    " search for the products and then add the matching products to"
+    " checkout session. If the user asks to replace products,"
+    " use remove_from_checkout and add_to_checkout tools to replace the"
+    " products to match the user request."
 )
+
+SHOPPING_TOOLS = [
+    search_shopping_catalog,
+    add_to_checkout,
+    remove_from_checkout,
+    update_checkout,
+    get_checkout,
+    start_payment,
+    update_customer_details,
+    complete_checkout,
+]
