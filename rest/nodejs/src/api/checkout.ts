@@ -706,7 +706,8 @@ export class CheckoutService {
         } else if (
           handlerId === "google_pay" ||
           handlerId === "gpay" ||
-          handlerId === "shop_pay"
+          handlerId === "shop_pay" ||
+          handlerId === "example_payment_provider"
         ) {
           // Mock success
         } else {
